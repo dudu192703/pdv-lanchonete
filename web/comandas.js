@@ -61,6 +61,7 @@ async function renderTab(){
  if(!pending.children.length)pending.textContent='Nenhum pedido pendente.';
  $('total').textContent='Total da comanda: '+money(total);
  $('send').disabled=!pendingCount();
+ $('waiterClose').disabled=!items.length||busy;
  renderProducts();
 }
 let selectedCategory=null;
@@ -200,3 +201,24 @@ async function loadWaiterBrand(){
  try{const r=await fetch('/api/establishment',{credentials:'same-origin'});if(!r.ok)return;const brand=await r.json();$('waiterBrandName').textContent=brand.name}catch(e){}
 }
 loadWaiterBrand();
+
+$('waiterClose').onclick=async()=>{
+ if(busy||active===null)return;
+ const id=active,customer=tabs.find(t=>t.id===id)?.customer||'#'+id;
+ busy=true;const button=$('waiterClose');button.disabled=true;
+ try{
+  const fresh=await api('tabs/'+id);if(!fresh.length)throw Error('Comanda sem produtos.');
+  const total=fresh.reduce((n,i)=>n+i.price*i.quantity,0);
+  const dialog=document.createElement('dialog');dialog.style.cssText='width:min(420px,90vw);max-height:85vh;overflow:auto;background:#172838;color:white;border:1px solid #516a7e;border-radius:12px;padding:18px';
+  const heading=document.createElement('h2');heading.textContent='Fechar comanda — '+customer;dialog.append(heading);
+  for(const i of fresh){const line=document.createElement('p');line.textContent=i.quantity+'× '+i.name+(i.choices?' ('+i.choices+')':'')+' — '+money(i.price*i.quantity);dialog.append(line)}
+  const sum=document.createElement('h3');sum.textContent='Total: '+money(total);dialog.append(sum);
+  const label=document.createElement('label');label.textContent='Forma de pagamento';const select=document.createElement('select');select.add(new Option('Selecione',''));for(const [name,value] of [['Dinheiro','Dinheiro'],['Pix','Pix'],['Cartão de débito','Débito'],['Cartão de crédito','Crédito']])select.add(new Option(name,value));label.append(select);dialog.append(label);
+  const confirmButton=document.createElement('button');confirmButton.textContent='Confirmar pagamento';confirmButton.className='primary';confirmButton.disabled=true;select.onchange=()=>confirmButton.disabled=!select.value;
+  const cancel=document.createElement('button');cancel.textContent='Voltar';dialog.append(confirmButton,cancel);document.body.append(dialog);
+  const payment=await new Promise(resolve=>{dialog.addEventListener('close',()=>{const value=dialog.returnValue;dialog.remove();resolve(value)},{once:true});cancel.onclick=()=>dialog.close('');confirmButton.onclick=()=>dialog.close(select.value);dialog.showModal()});
+  if(!payment)return;
+  if(active!==id)throw Error('A comanda selecionada mudou.');
+  const result=await api('tabs/'+id+'/close','POST',{payment});active=null;items=[];$('detail').hidden=true;await loadTabs();message('Pagamento registrado: '+money(result.total)+' • '+payment);
+ }catch(e){message(e.message)}finally{busy=false;button.disabled=!items.length}
+};
