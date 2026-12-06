@@ -859,7 +859,7 @@ def print_customer_bill(tab_id: int, s: Store = Depends(get_store)):
     except (OSError, RuntimeError) as exc:
         raise HTTPException(503, "Não foi possível imprimir a conta: " + str(exc))
 
-@app.post("/api/tabs/{tab_id}/close", dependencies=[Depends(auth)])
+@app.post("/api/tabs/{tab_id}/close", dependencies=[Depends(waiter_auth)])
 def finish_tab(tab_id: int, data: TabCloseInput, s: Store = Depends(get_store)):
     try:
         sale_id,total = s.close_tab(tab_id, data.payment)
@@ -867,6 +867,14 @@ def finish_tab(tab_id: int, data: TabCloseInput, s: Store = Depends(get_store)):
     except ValueError as exc:
         raise HTTPException(400, str(exc))
 
+
+
+@app.get("/api/closed-tab-notices", dependencies=[Depends(auth)])
+def closed_tab_notices(after: int | None = None, s: Store = Depends(get_store)):
+    if after is None:
+        return {"cursor": s.db.execute("SELECT COALESCE(MAX(id),0) FROM sales").fetchone()[0], "items": []}
+    rows = s.db.execute("SELECT s.id, t.customer, s.payment, s.total FROM tabs t JOIN sales s ON s.id=t.sale_id WHERE s.id>? ORDER BY s.id LIMIT 200", (after,)).fetchall()
+    return {"cursor": rows[-1]["id"] if rows else after, "items": [dict(row) for row in rows]}
 
 # Exportação e importação para migração entre instalações do PDV.
 TRANSFER_LOCK = Lock()
