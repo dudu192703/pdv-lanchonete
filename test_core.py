@@ -58,6 +58,41 @@ class CashTests(unittest.TestCase):
         self.assertEqual((row['name'], row['price'], row['quantity']), ('Suco', 750, 2))
         self.assertEqual(total, 1500)
 
+    def test_closed_tabs_do_not_reserve_stock(self):
+        self.store.open(0)
+        tab = self.store.create_tab('Cliente A')
+        for _ in range(6):
+            self.store.add_tab_item(tab, 1)
+        self.store.close_tab(tab, 'Pix')
+        next_tab = self.store.create_tab('Cliente B')
+        self.store.add_tab_item(next_tab, 1)
+        self.store.sell({1: 3}, 'Pix')
+        with self.assertRaises(ValueError):
+            self.store.add_tab_item(next_tab, 1)
+        self.store.close_tab(next_tab, 'Pix')
+        self.assertEqual(self.store.products()[0]['stock'], 0)
+
+    def test_discount_and_changed_total(self):
+        self.store.open(0)
+        tab = self.store.create_tab('Cliente')
+        self.store.add_tab_item(tab, 1)
+        with self.assertRaises(ValueError):
+            self.store.close_tab(tab, 'Pix', 100, 1500)
+        with self.assertRaises(ValueError):
+            self.store.close_tab(tab, 'Pix', 751, 750)
+        sale_id, total = self.store.close_tab(tab, 'Dinheiro', 100, 750)
+        self.assertEqual(total, 650)
+        self.assertEqual(self.store.balance(self.store.session()), 650)
+        self.store.cancel_sale(sale_id)
+        self.assertEqual(self.store.products()[0]['stock'], 10)
+        self.assertEqual(self.store.balance(self.store.session()), 0)
+
+    def test_deleted_product_preserves_order(self):
+        tab = self.store.create_tab('Cliente')
+        self.store.add_tab_item(tab, 1)
+        self.store.delete_product(1)
+        self.assertEqual(self.store.tab_items(tab)[0]['quantity'], 1)
+
     def test_money(self):
         self.assertEqual(cents('10,50'), 1050)
         for value in ['-1', 'NaN', 'Infinity', '1.001', 'abc']:
