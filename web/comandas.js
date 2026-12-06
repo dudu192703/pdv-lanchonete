@@ -219,6 +219,6 @@ $('waiterClose').onclick=async()=>{
   const payment=await new Promise(resolve=>{dialog.addEventListener('close',()=>{const value=dialog.returnValue;dialog.remove();resolve(value)},{once:true});cancel.onclick=()=>dialog.close('');confirmButton.onclick=()=>dialog.close(select.value);dialog.showModal()});
   if(!payment)return;
   if(active!==id)throw Error('A comanda selecionada mudou.');
-  const result=await api('tabs/'+id+'/close','POST',{payment});active=null;items=[];$('detail').hidden=true;await loadTabs();message('Pagamento registrado: '+money(result.total)+' • '+payment);
+  const result=await api('tabs/'+id+'/close','POST',{payment,expected_total:total});active=null;items=[];$('detail').hidden=true;await loadTabs();message('Pagamento registrado: '+money(result.total)+' • '+payment);
  }catch(e){message(e.message)}finally{busy=false;button.disabled=!items.length}
 };
