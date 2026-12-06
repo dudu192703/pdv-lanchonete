@@ -262,8 +262,17 @@ async function loadTabs(){
   const forecast=document.createElement('div');
   forecast.style.cssText='margin-top:16px;padding:14px;border-top:1px solid #405364;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap';
   const forecastLabel=document.createElement('strong');forecastLabel.textContent='Valor previsto de vendas para receber';
-  const forecastValue=document.createElement('strong');forecastValue.style.cssText='font-size:1.4rem;color:#34d399';forecastValue.textContent=money(tabs.reduce((sum,tab)=>sum+tab.total,0));
+  const forecastValue=document.createElement('strong');forecastValue.style.cssText='font-size:1.4rem;color:#34d399';forecastValue.textContent='Carregando…';
   forecast.append(forecastLabel,forecastValue);root.append(forecast);
+  const dailyRows=[];
+  for(const [label,color] of [['Valor de vendas já recebido','#34d399'],['Valor total de vendas do dia','#ffffff']]){
+   const row=document.createElement('div');row.style.cssText='padding:14px;border-top:1px solid #405364;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap';
+   const name=document.createElement('strong');name.textContent=label;
+   const value=document.createElement('strong');value.style.cssText='font-size:1.4rem;color:'+color;value.textContent='Carregando…';row.append(name,value);root.append(row);dailyRows.push(value);
+  }
+  try{const daily=await api('tabs/daily-summary');forecastValue.textContent=money(daily.pending);dailyRows[0].textContent=money(daily.received);dailyRows[1].textContent=money(daily.total)}
+  catch(e){for(const value of [forecastValue,...dailyRows])value.textContent='Indisponível';}
+
   if(!tabs.some(t=>t.id===activeTab)){$('tabDetail').replaceChildren();activeTab=null}
  }catch(e){$('tabList').textContent=e.message}
 }
