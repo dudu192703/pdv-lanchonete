@@ -411,6 +411,19 @@ $('printQueue').onclick=async()=>{
  }catch(e){root.textContent='Erro ao consultar fila: '+e.message}
  finally{button.disabled=false}
 };
+$('printQueueClear').onclick=async()=>{
+ if(!confirm('Limpar todas as impressões pendentes? Elas serão marcadas como processadas sem imprimir. Vendas e estoque não serão alterados.'))return;
+ const button=$('printQueueClear'),listButton=$('printQueue'),root=$('printQueueList');
+ button.disabled=true;listButton.disabled=true;
+ root.hidden=false;
+ root.textContent='Limpando fila...';
+ try{
+  const data=await api('settings/print-queue/clear','POST');
+  alert(data.cleared+' impressão(ões) removida(s) da fila.');
+  await listButton.onclick();
+ }catch(e){root.textContent='Erro ao limpar fila: '+e.message}
+ finally{button.disabled=false;listButton.disabled=false}
+};
 $('printerSave').onclick=async()=>{
  const button=$('printerSave'),name=$('kitchenPrinter').value;
  if(!name)return alert('Selecione uma impressora.');

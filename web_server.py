@@ -827,6 +827,12 @@ def print_queue(s: Store = Depends(get_store)):
     rows = s.db.execute("SELECT id,tab_id,content,print_error FROM kitchen_prints WHERE printed_at IS NULL ORDER BY id").fetchall()
     return {"jobs": [dict(row) for row in rows]}
 
+@app.post("/api/settings/print-queue/clear", dependencies=[Depends(auth)])
+def clear_print_queue(s: Store = Depends(get_store)):
+    with s.db:
+        result = s.db.execute("UPDATE kitchen_prints SET printed_at=CURRENT_TIMESTAMP,print_error=NULL WHERE printed_at IS NULL")
+    return {"cleared": result.rowcount}
+
 @app.get("/api/settings/kitchen-alerts", dependencies=[Depends(auth)])
 def kitchen_alerts(s: Store = Depends(get_store)):
     s.db.execute("""CREATE TABLE IF NOT EXISTS kitchen_print_failures
