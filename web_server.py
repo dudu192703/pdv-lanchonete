@@ -519,6 +519,8 @@ class TabItemInput(BaseModel):
 
 class TabCloseInput(BaseModel):
     payment: str
+    discount: int = 0
+    expected_total: int | None = None
 
 class VariantNameInput(BaseModel):
     name: str = Field(min_length=1,max_length=80)
@@ -862,7 +864,7 @@ def print_customer_bill(tab_id: int, s: Store = Depends(get_store)):
 @app.post("/api/tabs/{tab_id}/close", dependencies=[Depends(waiter_auth)])
 def finish_tab(tab_id: int, data: TabCloseInput, s: Store = Depends(get_store)):
     try:
-        sale_id,total = s.close_tab(tab_id, data.payment)
+        sale_id,total = s.close_tab(tab_id, data.payment, data.discount, data.expected_total)
         return {"id": sale_id, "total": total}
     except ValueError as exc:
         raise HTTPException(400, str(exc))
