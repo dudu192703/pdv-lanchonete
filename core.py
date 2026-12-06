@@ -55,15 +55,6 @@ class Store:
         self.db.execute("""CREATE TABLE IF NOT EXISTS waiter_categories (
             id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
             position INTEGER NOT NULL DEFAULT 0)""")
-        print_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(kitchen_prints)")}
-        if "printed_at" not in print_columns:
-            # Existing historical tickets must not be printed again on migration.
-            with self.db:
-                self.db.execute("ALTER TABLE kitchen_prints ADD COLUMN printed_at TEXT DEFAULT 'historical'")
-        if "print_error" not in print_columns:
-            with self.db:
-                self.db.execute("ALTER TABLE kitchen_prints ADD COLUMN print_error TEXT")
-
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS tabs (
                 id INTEGER PRIMARY KEY, customer TEXT NOT NULL,
@@ -95,6 +86,16 @@ class Store:
         self.db.execute("""CREATE TABLE IF NOT EXISTS kitchen_prints (
             id INTEGER PRIMARY KEY, tab_id INTEGER NOT NULL REFERENCES tabs(id),
             created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, content TEXT NOT NULL)""")
+        print_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(kitchen_prints)")}
+        if "printed_at" not in print_columns:
+            # Existing historical tickets must not be printed again on migration.
+            with self.db:
+                self.db.execute("ALTER TABLE kitchen_prints ADD COLUMN printed_at TEXT DEFAULT 'historical'")
+        if "print_error" not in print_columns:
+            with self.db:
+                self.db.execute("ALTER TABLE kitchen_prints ADD COLUMN print_error TEXT")
+
+
 
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS variant_groups (id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL REFERENCES products(id), name TEXT NOT NULL);
@@ -216,7 +217,7 @@ class Store:
             result = self.db.execute("UPDATE products SET active=0 WHERE id=? AND active=1", (product_id,))
             if result.rowcount != 1:
                 raise ValueError("Produto não encontrado.")
-            self.db.execute("DELETE FROM tab_items WHERE product_id=? AND sent_quantity=0", (product_id,))
+            # Preserve all existing order items, including pending and historical items.
 
     def remove_tab_item(self, tab_id, product_id):
         self.db.execute("BEGIN IMMEDIATE")
