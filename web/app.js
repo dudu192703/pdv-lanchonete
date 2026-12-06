@@ -354,7 +354,7 @@ async function closeTab(id,customer){
     root.hidden=true;checkoutTab=null;
     await refresh();await loadTabs();
     $('status').textContent='✓ Comanda de '+customer+' fechada • Venda #'+result.id+' • '+money(result.total);
-    window.dispatchEvent(new CustomEvent('pdv-payment',{detail:'Pagamento concluído: '+customer+' • '+money(result.total)}));
+
    }catch(e){alert(e.message)}finally{submit.disabled=false}
   };
   root.append(heading,summary,sum,label,methods,printBill,submit,cancel);
@@ -639,14 +639,15 @@ setTimeout(refreshKitchenAlerts,1000);
  settings.append(document.createElement('hr'),title,select,save,note);
  function tick(){clock.textContent=new Intl.DateTimeFormat('pt-BR',{timeZone:zone,dateStyle:'short',timeStyle:'medium'}).format(new Date())}
  save.onclick=()=>{zone=select.value;try{localStorage.setItem(zoneKey,zone);note.textContent='Fuso horário salvo neste navegador.'}catch(e){note.textContent='Fuso aplicado, mas não foi possível salvar.'}tick()};tick();setInterval(tick,1000);
- let notices=[],unread=0,previous=null,seenAlerts=new Set(),busy=false;
+ let notices=[],unread=0,previous=null,closedCursor=null,seenAlerts=new Set(),busy=false;
  function render(){bell.textContent='🔔'+(unread?' '+unread:'');list.replaceChildren();if(!notices.length)list.textContent='Nenhuma notificação nova.';for(const n of notices){const row=document.createElement('p');row.textContent=n;list.append(row)}}
  function notify(message){notices.unshift(new Intl.DateTimeFormat('pt-BR',{timeZone:zone,timeStyle:'short'}).format(new Date())+' — '+message);notices=notices.slice(0,50);if(panel.hidden)unread++;render()}
  bell.onclick=()=>{panel.hidden=!panel.hidden;bell.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden){unread=0;render()}};
- async function poll(){if(!loggedIn){previous=null;seenAlerts.clear();notices=[];unread=0;panel.hidden=true;bell.setAttribute('aria-expanded','false');render();return}if(busy)return;busy=true;try{
+ async function poll(){if(!loggedIn){previous=null;closedCursor=null;seenAlerts.clear();notices=[];unread=0;panel.hidden=true;bell.setAttribute('aria-expanded','false');render();return}if(busy)return;busy=true;try{
  const tabs=await api('tabs');if(!loggedIn)return;const next=new Map(tabs.map(t=>[t.id,t]));
- if(previous){for(const [id,t] of next)if(!previous.has(id))notify('Nova comanda: '+t.customer);for(const [id,t] of previous)if(!next.has(id))notify('Comanda saiu da lista de abertas: '+t.customer)}
+ if(previous){for(const [id,t] of next)if(!previous.has(id))notify('Nova comanda: '+t.customer);}
  previous=next;
+ const closed=await api('closed-tab-notices'+(closedCursor===null?'':'?after='+closedCursor));if(!loggedIn)return;closedCursor=closed.cursor;for(const sale of closed.items)notify('Comanda paga: '+sale.customer+' • '+money(sale.total)+' • '+sale.payment);
  if($('comandas').classList.contains('active'))await loadTabs();
  const result=await api('settings/kitchen-alerts');if(!loggedIn)return;const current=new Set();for(const a of result.alerts||[]){const key=JSON.stringify(a);current.add(key);if(!seenAlerts.has(key))notify('Falha de impressão na comanda #'+a.tab_id)}seenAlerts=current;
  }catch(e){console.warn('Central de notificações:',e)}finally{busy=false}}
