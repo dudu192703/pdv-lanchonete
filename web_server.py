@@ -568,6 +568,22 @@ def new_tab(data: TabInput, s: Store = Depends(get_store)):
     except ValueError as exc:
         raise HTTPException(400, str(exc))
 
+@app.get("/api/tabs/daily-summary", dependencies=[Depends(auth)])
+def daily_tab_summary(s: Store = Depends(get_store)):
+    # SQLite CURRENT_TIMESTAMP stores UTC; Brasília is UTC-03.
+    row = s.db.execute("""
+        SELECT
+          COALESCE(SUM(CASE WHEN t.closed IS NULL THEN
+            (SELECT COALESCE(SUM(price*quantity),0) FROM tab_items WHERE tab_id=t.id)
+            + (SELECT COALESCE(SUM(price*quantity),0) FROM tab_variant_items WHERE tab_id=t.id)
+            ELSE 0 END),0) AS pending,
+          COALESCE(SUM(CASE WHEN t.closed IS NOT NULL AND s.cancelled=0 THEN s.total ELSE 0 END),0) AS received
+        FROM tabs t LEFT JOIN sales s ON s.id=t.sale_id
+        WHERE date(t.created,'-3 hours')=date('now','-3 hours')
+    """).fetchone()
+    return {"pending": row["pending"], "received": row["received"],
+            "total": row["pending"] + row["received"]}
+
 @app.get("/api/tabs/{tab_id}", dependencies=[Depends(waiter_auth)])
 def get_tab(tab_id: int, s: Store = Depends(get_store)):
     try:
