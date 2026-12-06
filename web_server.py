@@ -178,7 +178,7 @@ def waiter_products(s: Store = Depends(get_store)):
 
 @app.get("/comandas")
 def waiter_page():
-    return FileResponse(BASE / "web" / "comandas.html")
+    return FileResponse(BASE / "web" / "comandas.html", headers={"Cache-Control": "no-cache"})
 
 
 
@@ -238,7 +238,7 @@ class SaleInput(BaseModel):
 
 @app.get("/")
 def home():
-    return FileResponse(BASE / "web" / "index.html")
+    return FileResponse(BASE / "web" / "index.html", headers={"Cache-Control": "no-cache"})
 
 @app.get("/api/state", dependencies=[Depends(auth)])
 def state(s: Store = Depends(get_store)):
@@ -397,7 +397,7 @@ def history(date: str | None = None, s: Store = Depends(get_store)):
         except ValueError:
             raise HTTPException(400, "Data inválida.")
     where = "WHERE cancelled=0 AND date(created)=?" if date else "WHERE cancelled=0"
-    sales = s.db.execute("SELECT id,created,payment,total FROM sales " + where + " ORDER BY id DESC" + ("" if date else " LIMIT 100"), (date,) if date else ()).fetchall()
+    sales = s.db.execute("SELECT id,created,payment,total,discount FROM sales " + where + " ORDER BY id DESC" + ("" if date else " LIMIT 100"), (date,) if date else ()).fetchall()
     return [dict(row) for row in sales]
 
 @app.get("/api/inventory", dependencies=[Depends(auth)])
@@ -875,7 +875,7 @@ def finish_tab(tab_id: int, data: TabCloseInput, s: Store = Depends(get_store)):
 def closed_tab_notices(after: int | None = None, s: Store = Depends(get_store)):
     if after is None:
         return {"cursor": s.db.execute("SELECT COALESCE(MAX(id),0) FROM sales").fetchone()[0], "items": []}
-    rows = s.db.execute("SELECT s.id, t.customer, s.payment, s.total FROM tabs t JOIN sales s ON s.id=t.sale_id WHERE s.id>? ORDER BY s.id LIMIT 200", (after,)).fetchall()
+    rows = s.db.execute("SELECT s.id, t.customer, s.payment, s.total FROM tabs t JOIN sales s ON s.id=t.sale_id WHERE s.id>? AND s.cancelled=0 ORDER BY s.id LIMIT 200", (after,)).fetchall()
     return {"cursor": rows[-1]["id"] if rows else after, "items": [dict(row) for row in rows]}
 
 # Exportação e importação para migração entre instalações do PDV.
