@@ -822,6 +822,11 @@ def print_agent_result(job_id: int, data: PrintAgentResult, s: Store = Depends(g
             s.db.execute("UPDATE kitchen_prints SET print_error=? WHERE id=?", (data.error[:500] or "Erro desconhecido",job_id))
     return {"ok": True}
 
+@app.get("/api/settings/print-queue", dependencies=[Depends(auth)])
+def print_queue(s: Store = Depends(get_store)):
+    rows = s.db.execute("SELECT id,tab_id,content,print_error FROM kitchen_prints WHERE printed_at IS NULL ORDER BY id").fetchall()
+    return {"jobs": [dict(row) for row in rows]}
+
 @app.get("/api/settings/kitchen-alerts", dependencies=[Depends(auth)])
 def kitchen_alerts(s: Store = Depends(get_store)):
     s.db.execute("""CREATE TABLE IF NOT EXISTS kitchen_print_failures

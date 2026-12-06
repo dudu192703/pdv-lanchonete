@@ -391,6 +391,26 @@ async function loadPrinterSettings(){
  }catch(e){status.textContent='Erro ao buscar impressoras: '+e.message}
 }
 $('printerRefresh').onclick=loadPrinterSettings;
+$('printQueue').onclick=async()=>{
+ const button=$('printQueue'),root=$('printQueueList');
+ root.hidden=false;
+ root.textContent='Consultando fila de impressão...';
+ button.disabled=true;
+ try{
+  const data=await api('settings/print-queue');
+  root.textContent=data.jobs.length+' impressão(ões) pendente(s).';
+  for(const job of data.jobs){
+   const item=document.createElement('details');
+   const title=document.createElement('summary');
+   title.textContent='Impressão #'+job.id+' — Comanda #'+job.tab_id+(job.print_error?' — Falha':' — Pendente');
+   const content=document.createElement('pre');
+   content.style.whiteSpace='pre-wrap';
+   content.textContent=job.content+(job.print_error?'\nErro: '+job.print_error:'');
+   item.append(title,content);root.append(item);
+  }
+ }catch(e){root.textContent='Erro ao consultar fila: '+e.message}
+ finally{button.disabled=false}
+};
 $('printerSave').onclick=async()=>{
  const button=$('printerSave'),name=$('kitchenPrinter').value;
  if(!name)return alert('Selecione uma impressora.');
