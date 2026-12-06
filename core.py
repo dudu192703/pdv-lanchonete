@@ -80,6 +80,9 @@ class Store:
             with self.db:
                 self.db.execute("ALTER TABLE products ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
         sale_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(sales)")}
+        if "discount" not in sale_columns:
+            with self.db:
+                self.db.execute("ALTER TABLE sales ADD COLUMN discount INTEGER NOT NULL DEFAULT 0")
         if "cancelled" not in sale_columns:
             with self.db:
                 self.db.execute("ALTER TABLE sales ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0")
@@ -506,7 +509,7 @@ class Store:
             self.db.rollback()
             raise
 
-    def close_tab(self, tab_id, payment):
+    def close_tab(self, tab_id, payment, discount=0, expected_total=None):
         if payment not in ("Dinheiro","Pix","Cartão","Débito","Crédito"):
             raise ValueError("Forma de pagamento inválida.")
         self.db.execute("BEGIN IMMEDIATE")
@@ -527,9 +530,14 @@ class Store:
                 product=self.db.execute("SELECT stock FROM products WHERE id=?",(product_id,)).fetchone()
                 if not product or product["stock"]<quantity: raise ValueError("Estoque insuficiente para fechar comanda.")
             total = sum(item["price"]*item["quantity"] for item in list(items)+list(variants))
+            if expected_total is not None and expected_total != total:
+                raise ValueError("A comanda mudou. Abra novamente para conferir.")
+            if type(discount) is not int or discount < 0 or discount > total:
+                raise ValueError("Desconto inválido.")
+            total -= discount
             sale_id = self.db.execute(
-                "INSERT INTO sales(session_id,payment,total) VALUES (?,?,?)",
-                (session["id"],payment,total)).lastrowid
+                "INSERT INTO sales(session_id,payment,total,discount) VALUES (?,?,?,?)",
+                (session["id"],payment,total,discount)).lastrowid
             self.db.executemany("INSERT INTO items VALUES (?,?,?,?,?)",
                 [(sale_id,i["product_id"],i["name"],i["price"],i["quantity"]) for i in items]+[(sale_id,i["product_id"],i["name"]+" ("+i["choices"]+")",i["price"],i["quantity"]) for i in variants])
             for item in list(items)+list(variants):
