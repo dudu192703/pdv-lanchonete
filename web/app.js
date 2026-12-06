@@ -339,6 +339,12 @@ async function closeTab(id,customer){
    }catch(e){alert('Erro ao imprimir conta: '+e.message)}
    finally{printBill.disabled=false}
   };
+  let discount=0;
+  const discountButton=document.createElement('button');discountButton.type='button';discountButton.textContent='Dar desconto';
+  discountButton.onclick=()=>{
+   const d=document.createElement('dialog');const h=document.createElement('h3');h.textContent='Dar desconto';const type=document.createElement('select');type.add(new Option('Valor fixo (R$)','fixed'));type.add(new Option('Porcentagem (%)','percent'));const amount=document.createElement('input');amount.type='number';amount.min='0';amount.step='0.01';amount.placeholder='Informe o desconto';const preview=document.createElement('p');const apply=document.createElement('button');apply.textContent='Aplicar';const back=document.createElement('button');back.textContent='Cancelar';
+   function update(){const v=Number(amount.value);const n=Math.round(type.value==='fixed'?v*100:total*v/100);apply.disabled=amount.value===''||!Number.isFinite(v)||v<0||n>total||(type.value==='percent'&&v>100);preview.textContent=apply.disabled?'Informe um desconto válido.':'Total a pagar: '+money(total-n);return n}amount.oninput=type.onchange=update;apply.onclick=()=>{discount=update();sum.textContent='Total: '+money(total-discount)+' • Desconto: '+money(discount);d.close()};back.onclick=()=>d.close();d.onclose=()=>d.remove();d.append(h,type,amount,preview,apply,back);document.body.append(d);update();d.showModal();
+  };
   let chosen='Dinheiro';
   for(const method of ['Dinheiro','Pix','Débito','Crédito']){
    const btn=document.createElement('button');btn.textContent=method;btn.className=method===chosen?'chosen':'';
@@ -350,14 +356,14 @@ async function closeTab(id,customer){
    if(submit.disabled||checkoutTab!==id)return;
    submit.disabled=true;
    try{
-    const result=await api('tabs/'+id+'/close','POST',{payment:chosen});
+    const result=await api('tabs/'+id+'/close','POST',{payment:chosen,discount,expected_total:total});
     root.hidden=true;checkoutTab=null;
     await refresh();await loadTabs();
     $('status').textContent='✓ Comanda de '+customer+' fechada • Venda #'+result.id+' • '+money(result.total);
 
    }catch(e){alert(e.message)}finally{submit.disabled=false}
   };
-  root.append(heading,summary,sum,label,methods,printBill,submit,cancel);
+  root.append(heading,summary,sum,discountButton,label,methods,printBill,submit,cancel);
   root.scrollIntoView({behavior:'smooth',block:'start'});
  }catch(e){alert(e.message)}
 }
