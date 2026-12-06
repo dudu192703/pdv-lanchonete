@@ -308,7 +308,7 @@ class Store:
                 if not product or not product['active'] or type(quantity) is not int or quantity <= 0:
                     raise ValueError('Produto ou quantidade inválida.')
                 reserved = self.db.execute(
-                    "SELECT COALESCE(SUM(quantity),0) FROM tab_items WHERE product_id=?",
+                    "SELECT COALESCE(SUM(quantity),0) FROM tab_items WHERE product_id=? AND tab_id IN (SELECT id FROM tabs WHERE closed IS NULL)",
                     (product_id,)).fetchone()[0]
                 available = product['stock'] - reserved
                 if available < quantity:
@@ -327,8 +327,8 @@ class Store:
             for p,label in variant_lines: counts[p["id"]]=counts.get(p["id"],0)+1
             for pid,quantity in counts.items():
                 stock=self.db.execute("SELECT stock FROM products WHERE id=?",(pid,)).fetchone()[0]
-                reserved=self.db.execute("SELECT COALESCE(SUM(quantity),0) FROM tab_items WHERE product_id=?",(pid,)).fetchone()[0]
-                reserved+=self.db.execute("SELECT COALESCE(SUM(quantity),0) FROM tab_variant_items WHERE product_id=?",(pid,)).fetchone()[0]
+                reserved=self.db.execute("SELECT COALESCE(SUM(quantity),0) FROM tab_items WHERE product_id=? AND tab_id IN (SELECT id FROM tabs WHERE closed IS NULL)",(pid,)).fetchone()[0]
+                reserved+=self.db.execute("SELECT COALESCE(SUM(quantity),0) FROM tab_variant_items WHERE product_id=? AND tab_id IN (SELECT id FROM tabs WHERE closed IS NULL)",(pid,)).fetchone()[0]
                 if stock-reserved<quantity: raise ValueError("Estoque insuficiente.")
             total = sum(p['price'] * q for p, q in lines)+sum(p["price"] for p,label in variant_lines)
             sale_id = self.db.execute('INSERT INTO sales(session_id,payment,total) VALUES (?,?,?)',
@@ -400,8 +400,8 @@ class Store:
             if not tab or not product or not product["active"]:
                 raise ValueError("Comanda ou produto inválido.")
             reserved = self.db.execute(
-                "SELECT COALESCE(SUM(quantity),0) FROM tab_items WHERE product_id=?", (product_id,)).fetchone()[0]
-            reserved += self.db.execute("SELECT COALESCE(SUM(quantity),0) FROM tab_variant_items WHERE product_id=?",(product_id,)).fetchone()[0]
+                "SELECT COALESCE(SUM(quantity),0) FROM tab_items WHERE product_id=? AND tab_id IN (SELECT id FROM tabs WHERE closed IS NULL)", (product_id,)).fetchone()[0]
+            reserved += self.db.execute("SELECT COALESCE(SUM(quantity),0) FROM tab_variant_items WHERE product_id=? AND tab_id IN (SELECT id FROM tabs WHERE closed IS NULL)",(product_id,)).fetchone()[0]
             if product["stock"] <= reserved:
                 raise ValueError("Estoque insuficiente para " + product["name"])
             label=self.variant_label(product_id,choices or {})
