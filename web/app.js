@@ -119,7 +119,7 @@ $('login').onclick=async()=>{
 };
 $('search').oninput=render;$('clear').onclick=()=>{cart={};variantCart=[];render()};
 document.querySelectorAll('[data-pay]').forEach(b=>b.onclick=()=>{payment=b.dataset.pay;document.querySelectorAll('[data-pay]').forEach(x=>x.classList.toggle('chosen',x===b))});
-$('finish').onclick=async()=>{if(!Object.keys(cart).length&&!variantCart.length)return alert('Adicione produtos.');const btn=$('finish');if(btn.disabled)return;btn.disabled=true;try{const s=await api('sales','POST',{cart,payment,variants:variantCart.map(v=>({product_id:v.product_id,choices:v.choices}))});cart={};variantCart=[];await refresh();$('status').textContent='✓ Venda #'+s.id+' registrada com sucesso!'}catch(e){alert(e.message)}finally{btn.disabled=false}};
+$('finish').onclick=async()=>{if(!Object.keys(cart).length&&!variantCart.length)return alert('Adicione produtos.');const btn=$('finish');if(btn.disabled)return;btn.disabled=true;try{const s=await api('sales','POST',{cart,payment,variants:variantCart.map(v=>({product_id:v.product_id,choices:v.choices}))});cart={};variantCart=[];await refresh();window.dispatchEvent(new CustomEvent('pdv-payment',{detail:'Venda #'+s.id+' registrada'}));$('status').textContent='✓ Venda #'+s.id+' registrada com sucesso!'}catch(e){alert(e.message)}finally{btn.disabled=false}};
 $('productForm').onsubmit=async e=>{
  e.preventDefault();const form=e.target;const f=new FormData(form);const button=form.querySelector('button');button.disabled=true;
  try{
@@ -354,6 +354,7 @@ async function closeTab(id,customer){
     root.hidden=true;checkoutTab=null;
     await refresh();await loadTabs();
     $('status').textContent='✓ Comanda de '+customer+' fechada • Venda #'+result.id+' • '+money(result.total);
+    window.dispatchEvent(new CustomEvent('pdv-payment',{detail:'Pagamento concluído: '+customer+' • '+money(result.total)}));
    }catch(e){alert(e.message)}finally{submit.disabled=false}
   };
   root.append(heading,summary,sum,label,methods,printBill,submit,cancel);
@@ -621,3 +622,33 @@ $('kitchenAlertClear').onclick=async()=>{
 };
 setInterval(refreshKitchenAlerts,15000);
 setTimeout(refreshKitchenAlerts,1000);
+
+/* Relógio e central de avisos do operador. */
+(()=>{
+ const header=document.querySelector('header'),settings=$('configuracoes');
+ const zoneKey='pdv.timezone';let zone='America/Sao_Paulo';
+ try{const saved=localStorage.getItem(zoneKey);if(saved){new Intl.DateTimeFormat('pt-BR',{timeZone:saved});zone=saved}}catch(e){}
+ const clock=document.createElement('time');clock.style.cssText='white-space:nowrap;font-weight:bold;text-align:center;font-variant-numeric:tabular-nums';
+ const bell=document.createElement('button');bell.type='button';bell.textContent='🔔';bell.setAttribute('aria-label','Notificações');bell.setAttribute('aria-expanded','false');
+ const panel=document.createElement('section');panel.hidden=true;panel.style.cssText='position:fixed;top:70px;right:12px;width:min(360px,90vw);max-height:65vh;overflow:auto;background:#182634;color:#f4f7fa;border:1px solid #405364;border-radius:10px;padding:14px;z-index:1000;box-shadow:0 8px 24px #0008';
+ const heading=document.createElement('h3');heading.textContent='Notificações';const list=document.createElement('div');panel.append(heading,list);document.body.append(panel);
+ header.insertBefore(clock,$('login'));header.insertBefore(bell,$('login'));
+ const title=document.createElement('h3');title.textContent='Fuso horário';const select=document.createElement('select');select.setAttribute('aria-label','Fuso horário do relógio');
+ for(const [id,label] of [['America/Sao_Paulo','Brasília'],['America/Manaus','Manaus'],['America/Rio_Branco','Acre'],['America/Noronha','Fernando de Noronha'],['UTC','UTC']])select.add(new Option(label,id));
+ select.value=zone;const save=document.createElement('button');save.type='button';save.textContent='Salvar fuso horário';const note=document.createElement('p');note.className='hint';note.textContent='Ajusta o relógio neste navegador.';
+ settings.append(document.createElement('hr'),title,select,save,note);
+ function tick(){clock.textContent=new Intl.DateTimeFormat('pt-BR',{timeZone:zone,dateStyle:'short',timeStyle:'medium'}).format(new Date())}
+ save.onclick=()=>{zone=select.value;try{localStorage.setItem(zoneKey,zone);note.textContent='Fuso horário salvo neste navegador.'}catch(e){note.textContent='Fuso aplicado, mas não foi possível salvar.'}tick()};tick();setInterval(tick,1000);
+ let notices=[],unread=0,previous=null,seenAlerts=new Set(),busy=false;
+ function render(){bell.textContent='🔔'+(unread?' '+unread:'');list.replaceChildren();if(!notices.length)list.textContent='Nenhuma notificação nova.';for(const n of notices){const row=document.createElement('p');row.textContent=n;list.append(row)}}
+ function notify(message){notices.unshift(new Intl.DateTimeFormat('pt-BR',{timeZone:zone,timeStyle:'short'}).format(new Date())+' — '+message);notices=notices.slice(0,50);if(panel.hidden)unread++;render()}
+ bell.onclick=()=>{panel.hidden=!panel.hidden;bell.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden){unread=0;render()}};
+ async function poll(){if(!loggedIn){previous=null;seenAlerts.clear();notices=[];unread=0;panel.hidden=true;bell.setAttribute('aria-expanded','false');render();return}if(busy)return;busy=true;try{
+ const tabs=await api('tabs');if(!loggedIn)return;const next=new Map(tabs.map(t=>[t.id,t]));
+ if(previous){for(const [id,t] of next)if(!previous.has(id))notify('Nova comanda: '+t.customer);for(const [id,t] of previous)if(!next.has(id))notify('Comanda saiu da lista de abertas: '+t.customer)}
+ previous=next;
+ if($('comandas').classList.contains('active'))await loadTabs();
+ const result=await api('settings/kitchen-alerts');if(!loggedIn)return;const current=new Set();for(const a of result.alerts||[]){const key=JSON.stringify(a);current.add(key);if(!seenAlerts.has(key))notify('Falha de impressão na comanda #'+a.tab_id)}seenAlerts=current;
+ }catch(e){console.warn('Central de notificações:',e)}finally{busy=false}}
+ window.addEventListener('pdv-payment',e=>{if(loggedIn)notify(e.detail)});render();setInterval(poll,15000);setTimeout(poll,1500);
+})();
