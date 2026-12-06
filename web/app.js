@@ -259,6 +259,11 @@ async function loadTabs(){
    button.onclick=()=>closeTab(tab.id,tab.customer);
    root.append(button);
   }
+  const forecast=document.createElement('div');
+  forecast.style.cssText='margin-top:16px;padding:14px;border-top:1px solid #405364;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap';
+  const forecastLabel=document.createElement('strong');forecastLabel.textContent='Valor previsto de vendas para receber';
+  const forecastValue=document.createElement('strong');forecastValue.style.cssText='font-size:1.4rem;color:#34d399';forecastValue.textContent=money(tabs.reduce((sum,tab)=>sum+tab.total,0));
+  forecast.append(forecastLabel,forecastValue);root.append(forecast);
   if(!tabs.some(t=>t.id===activeTab)){$('tabDetail').replaceChildren();activeTab=null}
  }catch(e){$('tabList').textContent=e.message}
 }
