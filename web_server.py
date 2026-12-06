@@ -788,6 +788,12 @@ def send_tab_to_kitchen(tab_id: int, s: Store = Depends(get_store)):
 # Agente local de impressão: token exclusivo configurado no servidor.
 PRINT_AGENT_TOKEN = os.getenv("PDV_PRINT_AGENT_TOKEN", "")
 
+@app.get("/api/settings/print-agent-status", dependencies=[Depends(auth)])
+def print_agent_status():
+    return {"token_configured": bool(PRINT_AGENT_TOKEN),
+            "token_length": len(PRINT_AGENT_TOKEN),
+            "surrounding_whitespace": PRINT_AGENT_TOKEN != PRINT_AGENT_TOKEN.strip()}
+
 def print_agent_auth(request: Request):
     supplied = request.headers.get("X-PDV-Print-Agent", "")
     if not PRINT_AGENT_TOKEN or not supplied or not secrets.compare_digest(supplied, PRINT_AGENT_TOKEN):
